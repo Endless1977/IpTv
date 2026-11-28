@@ -85,6 +85,7 @@ const OS_DEFAULT_KEY = 'EYlvVF78m17dj1WcoRSVKCU0p4FxIMHa'; // standaard-sleutel;
 const osKeyVal = () => state.settings.osKey || OS_DEFAULT_KEY;
 if (state.settings.langs.length) setTimeout(() => applyIptvLangs(), 0);
 if (!state.settings.tvMode) state.settings.tvMode = 'auto';
+if (!state.settings.lite) state.settings.lite = 'auto';
 if (!state.settings.tvScale) state.settings.tvScale = 1;
 // mpv is de standaardspeler in de apps (Android: mpv, Android TV: MPVNova, Windows: mpv); de browser-versie houdt de webspeler.
 const MPV_DEFAULT = ENV.native || /Android/i.test(navigator.userAgent);
@@ -811,7 +812,7 @@ async function loadXtream(sub) {
     film: (cats, list) => bucket(list, cats, s => ({ uid: uid(), kind: 'film', tab: 'film', src: sub.id, srcName: sub.name, sub: true,
       title: s.name, poster: s.stream_icon || '', year: yearFrom(s.year) || yearFrom(s.name), added: +s.added || 0,
       rating10: num(s.rating) || (num(s.rating_5based) ? num(s.rating_5based) * 2 : null), genres: s.genre ? String(s.genre).toLowerCase().split(/\s*[,/]\s*/).filter(Boolean) : [],
-      url: x.movie(s.stream_id, s.container_extension) }), 'film'),
+      url: x.movie(s.stream_id, s.container_extension), vodId: s.stream_id, subRef: sub }), 'film'),
     series: async (cats, list) => {
       const items = await bucket(list, cats, s => ({ uid: uid(), kind: 'series', tab: 'series', src: sub.id, srcName: sub.name, sub: true,
         title: s.name, poster: s.cover || '', year: yearFrom(s.releaseDate || s.release_date) || yearFrom(s.name), desc: s.plot || '',
@@ -924,7 +925,8 @@ function thumbURL(url, w = 300, ratio = 1.5) {
   const m = url.match(TMDB_IMG);
   if (m) return m[1] + 'w' + (w <= 185 ? 185 : w <= 342 ? 342 : w <= 500 ? 500 : 780) + m[2];
   if (/archive\.org\/services\/img\/|mzstatic\.com/i.test(url) || privateHost(url) || state.settings.shrink === false) return url;
-  return 'https://images.weserv.nl/?url=' + encodeURIComponent(url) + `&w=${w}&h=${Math.round(w * ratio)}&fit=cover&a=top&output=webp&q=75`;
+  if (document.body && document.body.classList.contains('lite')) w = Math.round(w * 0.6);   // lichte modus: kleinere plaatjes
+  return 'https://images.weserv.nl/?url=' + encodeURIComponent(url) + `&w=${w}&h=${Math.round(w * ratio)}&fit=cover&a=top&output=webp&q=${w < 250 ? 60 : 75}`;
 }
 const imgTag = (url, w, ratio, extra = '') => `<img loading="lazy" decoding="async" fetchpriority="low" src="${esc(thumbURL(url, w, ratio))}" data-full="${esc(url)}" alt=""${extra}>`;
 
@@ -977,6 +979,43 @@ const posterIO = new IntersectionObserver(es => {
 }, { rootMargin: '200px' });
 function watchPosters(box) { box.querySelectorAll('.card[data-np]:not([data-w])').forEach(c => { c.dataset.w = 1; posterIO.observe(c); }); }
 
+/** Uitgelichte titel bovenaan: poster, sterren, jaar, genres, samenvatting, grote achtergrond rechts */
+function starsHTML(r10) {
+  if (!r10) return '';
+  const v = r10 / 2; let s = '';
+  for (let i = 1; i <= 5; i++) s += `<span class="st${v >= i ? ' on' : v >= i - 0.5 ? ' half' : ''}">★</span>`;
+  return `<span class="stars" title="${r10.toFixed(1)}/10">${s}</span><b>${r10.toFixed(1)}/10</b>`;
+}
+/** Uitgelichte titel aanvullen met samenvatting, brede achtergrond en speelduur van de provider (Xtream) */
+async function enrichHero(h) {
+  if (h._info || !h.subRef || !(h.vodId != null || h.xtreamSeries != null)) return;
+  h._info = true;
+  try {
+    const x = xt(h.subRef);
+    const j = h.vodId != null ? await httpIndex(x.api('get_vod_info') + '&vod_id=' + h.vodId, { type: 'json', timeout: 15000 })
+      : await httpIndex(x.api('get_series_info') + '&series_id=' + h.xtreamSeries, { type: 'json', timeout: 20000 });
+    const info = (j && j.info) || {};
+    const bd = [].concat(info.backdrop_path || [])[0];
+    if (bd && /^https?:/i.test(bd)) h.backdrop = bd;
+    if (!h.desc && (info.plot || info.description)) h.desc = String(info.plot || info.description);
+    if (!h.dur && (info.duration || info.episode_run_time)) h.dur = info.duration ? String(info.duration).replace(/^0?(\d+):(\d\d):\d\d$/, (_, a, b) => (+a ? a + 'u ' : '') + +b + 'm') : info.episode_run_time + ' min';
+    if (!(h.genres || []).length && info.genre) h.genres = String(info.genre).toLowerCase().split(/\s*[,/]\s*/).filter(Boolean);
+    if (heroUid === h.uid && !$('#hero').hidden) $('#hero').innerHTML = heroHTML(h);
+  } catch {}
+}
+function heroHTML(h) {
+  const meta = [starsHTML(h.rating10), h.year ? esc(String(h.year)) : '', esc((h.genres || []).slice(0, 3).map(g => g.charAt(0).toUpperCase() + g.slice(1)).join(', ')),
+    h.dur ? esc(h.dur) : '', h.kind === 'series' ? 'Serie' : h.kind === 'film' ? 'Film' : ''].filter(Boolean);
+  const big = esc(h.backdrop || h.poster);
+  return `<div class="bg" style="background-image:url('${esc(thumbURL(h.poster, 300))}')"></div>
+    <div class="backdrop" style="background-image:url('${big}')"></div>
+    <div class="inner"><img src="${esc(thumbURL(h.poster, 300))}" data-full="${esc(h.poster)}" alt="">
+      <div class="hinfo"><h1>${esc(h.title)}</h1>
+      <div class="hmeta">${meta.join('<i>|</i>')}</div>
+      <p>${esc(h.desc || '')}</p>
+      <button class="btn primary big" data-uid="${h.uid}"><svg class="ic" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg> Kijken</button></div></div>`;
+}
+
 function cardHTML(it) {
   const img = it.poster ? (it.logo ? `<img loading="lazy" decoding="async" src="${esc(it.poster)}" alt="">` : imgTag(it.poster, 300, 1.5)) : '';
   const np = !it.poster && (it.kind === 'film' || it.kind === 'series');
@@ -984,9 +1023,10 @@ function cardHTML(it) {
     <div class="thumb" data-title="${esc(it.title)}">${img || placeholder(it.title)}
       ${it.kind === 'live' ? '<span class="badge live">LIVE</span>' : ''}${it.kind === 'live' && it.xid != null ? '<span class="epgb" data-epgb title="Programmagids / terugkijken">📅</span>' : ''}
       ${it.sub ? '<span class="badge sub">ABO</span>' : ''}
+      ${it.rating10 ? `<span class="badge rate">★ ${it.rating10.toFixed(1)}</span>` : it.rt != null ? `<span class="badge rate">🍅 ${it.rt}%</span>` : ''}
+      <div class="cap"><div class="t">${esc(it.title)}</div>
+      <div class="s">${esc([it.year, it.kind === 'series' && it.episodes ? it.episodes.length + ' afl.' : '', it.kind === 'live' ? it.srcName : ''].filter(Boolean).join(' · '))}</div></div>
     </div>
-    <div class="t">${esc(it.title)}</div>
-    <div class="s">${esc([it.year, it.rating10 ? '★ ' + it.rating10.toFixed(1) : '', it.rt != null ? '🍅 ' + it.rt + '%' : '', it.kind === 'series' && it.episodes ? it.episodes.length + ' afl.' : '', it.srcName].filter(Boolean).join(' · '))}</div>
   </button>`;
 }
 // fallback als een thumbnail niet laadt
@@ -1023,12 +1063,12 @@ const rowIO = new IntersectionObserver(entries => {
   for (const e of entries) if (e.isIntersecting && e.target._rec && !e.target._rec.shown) showMore(e.target._rec);
 }, { rootMargin: '300px 0px' });
 
-const CHUNK = ENV.tvUA ? 12 : 20;
+let CHUNK = ENV.tvUA ? 12 : 20;
 const rowRecs = new Map();
 let viewKey = '', heroUid = null;
 function makeRowRec(r) {
   const el = document.createElement('section'); el.className = 'row'; el.dataset.id = r.id;
-  el.innerHTML = `<div class="row-head"><h2 class="rowlink" data-row="${esc(r.id)}" title="Hele categorie bekijken, sorteren en filteren">${esc(r.title)}</h2><span class="count"></span><button class="more" data-row="${esc(r.id)}">Alles ›</button></div><div class="strip"></div>`;
+  el.innerHTML = `<div class="row-head"><span class="rh-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="7.5" r="1.6"/><circle cx="12" cy="16.5" r="1.6"/><circle cx="7.5" cy="12" r="1.6"/><circle cx="16.5" cy="12" r="1.6"/></svg></span><h2 class="rowlink" data-row="${esc(r.id)}" title="Hele categorie bekijken, sorteren en filteren">${esc(r.title)}</h2><span class="count"></span><button class="more" data-row="${esc(r.id)}">Meer ›</button></div><div class="strip"></div>`;
   const rec = { r, el, strip: $('.strip', el), list: [], shown: 0, ver: -1 };
   el._rec = rec; rowIO.observe(el);
   return rec;
@@ -1110,10 +1150,7 @@ function render() {
     let hero = null;
     for (const rec of rowRecs.values()) { hero = rec.list.find(i => i.kind !== 'live' && i.poster); if (hero) break; }
     heroUid = hero ? hero.uid : null; heroEl.hidden = !hero;
-    if (hero) heroEl.innerHTML = `<div class="bg" style="background-image:url('${esc(thumbURL(hero.poster, 300))}')"></div>
-      <div class="inner"><img src="${esc(thumbURL(hero.poster, 300))}" data-full="${esc(hero.poster)}" alt=""><div><h1>${esc(hero.title)}</h1>
-      <p>${esc(hero.desc || hero.srcName || '')}</p>
-      <button class="btn primary" data-uid="${hero.uid}">▶ Bekijken</button></div></div>`;
+    if (hero) { heroEl.innerHTML = heroHTML(hero); enrichHero(hero); }
   }
 
   const empty = $('#empty');
@@ -1285,7 +1322,7 @@ function renderGrid() {
   if (!gridMore()) $('#grid').innerHTML = `<div class="empty">${gridState.loading ? 'Laden…' : 'Niets gevonden met deze filters.'}</div>`;
   gridInfo(gridState.loading ? 'laden…' : '');
 }
-const GRID_CHUNK = 120;
+let GRID_CHUNK = 120;
 function gridMore() {
   const s = gridState.list.slice(gridState.shown, gridState.shown + GRID_CHUNK);
   if (s.length) { $('#grid').insertAdjacentHTML('beforeend', s.map(cardHTML).join('')); gridState.shown += s.length; watchPosters($('#grid')); }
@@ -2081,7 +2118,7 @@ function playAdjacent(d) {
 
 // ---------- Instellingen ----------
 function renderSettings() {
-  $('#setShrink').checked = state.settings.shrink !== false; $('#setTV').value = state.settings.tvMode; $('#setTVScale').value = String(state.settings.tvScale);
+  $('#setShrink').checked = state.settings.shrink !== false; $('#setTV').value = state.settings.tvMode; $('#setLite').value = state.settings.lite; applyLite(); $('#setTVScale').value = String(state.settings.tvScale);
   $('#setCache').checked = cacheOn(); $('#setCacheTTL').value = String(cacheTTL()); $('#setCacheTTL').disabled = !cacheOn();
   $('#setOmdb').value = state.settings.omdbKey || ''; $('#setOsKey').value = state.settings.osKey || ''; $('#setCatchup').value = state.settings.catchupExt || 'm3u8';
   $('#setProxy').value = state.settings.proxy || '';
@@ -2118,6 +2155,7 @@ $('#settings').addEventListener('change', e => {
   if (t.id === 'setOsKey') { state.settings.osKey = t.value.trim(); saveSettings(); }
   if (t.id === 'setOmdb') { state.settings.omdbKey = t.value.trim(); saveSettings(); omdbMem.clear(); }
   if (t.id === 'setShrink') { state.settings.shrink = t.checked; saveSettings(); viewKey = ''; render(); }
+  if (t.id === 'setLite') { state.settings.lite = t.value; saveSettings(); applyLite(); viewKey = ''; render(); }
   if (t.id === 'setTV') { state.settings.tvMode = t.value; LS.set('autoTV', false); autoTV = false; saveSettings(); applyTV(); }
   if (t.id === 'setTVScale') { state.settings.tvScale = +t.value; saveSettings(); setUnit(); }
   if (t.dataset.b) { state.settings.builtin[t.dataset.b] = t.checked; saveSettings(); reloadSoon(); }
@@ -2240,6 +2278,12 @@ $('#pkList').addEventListener('change', e => { const t = e.target; if (!t.datase
 $('#pkList').addEventListener('click', e => { const b = e.target.closest('.pk-exp'); if (!b) return; e.preventDefault(); const k = b.dataset.c; pick.open.has(k) ? pick.open.delete(k) : pick.open.add(k); renderPicker(); });
 $('#pkNone').onclick = () => { pick.sel.clear(); renderPicker(); };
 
+// ---------- Onderbalk ----------
+$('#dkPlay').onclick = () => { const b = $('#hero [data-uid]'); if (b && !$('#hero').hidden) b.click(); else toast('Kies eerst een titel'); };
+$('#dkHist').onclick = () => { const b = $('#tabs [data-tab=hist]'); if (b) b.click(); };
+$('#dkSet').onclick = () => $('#btnSettings').click();
+$('#dkFull').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch {} };
+
 // ---------- Interactie ----------
 $('#btnSettings').onclick = () => { rememberFocus('settings'); renderSettings(); $('#settings').hidden = false; if (isTV()) focusFirst($('#settings'), 'input,select'); };
 document.addEventListener('click', e => {
@@ -2283,6 +2327,53 @@ if (ENV.cap && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
     if (open) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); else window.Capacitor.Plugins.App.exitApp();
   });
 }
+
+// ---------- Lichte modus (oude / trage Android-tv's) ----------
+/** Herkent zwakke toestellen: oude Android/WebView, weinig geheugen of kernen, of haperend beeld (gemeten). */
+const LITE = (() => {
+  const ua = navigator.userAgent, reasons = [];
+  const av = (ua.match(/Android (\d+)/) || [])[1], cv = (ua.match(/Chrome\/(\d+)/) || [])[1];
+  const mem = navigator.deviceMemory, cores = navigator.hardwareConcurrency;
+  const android = /Android/i.test(ua) || ENV.tvUA;
+  if (av && +av <= 9) reasons.push('Android ' + av);
+  if (android && cv && +cv < 90) reasons.push('oude WebView (Chrome ' + cv + ')');
+  if (mem && mem <= 2) reasons.push(mem + ' GB geheugen');
+  if (android && cores && cores <= (ENV.tvUA ? 4 : 2)) reasons.push(cores + ' kernen');
+  return { reasons, slow: false, fps: null };
+})();
+function liteOn() {
+  const m = state.settings.lite;
+  if (m === 'on') return true; if (m === 'off') return false;
+  return LITE.reasons.length > 0 || LITE.slow;
+}
+function applyLite() {
+  const on = liteOn();
+  document.body.classList.toggle('lite', on);
+  CHUNK = on ? 8 : ENV.tvUA ? 12 : 20; GRID_CHUNK = on ? 40 : 120;
+  const b = $('#dkLite'); if (b) { b.classList.toggle('on', on); b.querySelector('span').textContent = on ? 'Licht: aan' : 'Licht'; }
+  const why = [...LITE.reasons, LITE.slow ? `haperend beeld (${LITE.fps} fps)` : ''].filter(Boolean);
+  const info = $('#liteInfo');
+  if (info) info.textContent = state.settings.lite === 'auto'
+    ? (on ? 'Automatisch aan: ' + why.join(', ') + '.' : 'Automatisch: dit toestel is snel genoeg' + (LITE.fps ? ` (${LITE.fps} fps)` : '') + '.')
+    : 'Zet effecten, gloed en animaties uit en laadt kleinere plaatjes, zodat het soepel loopt.';
+}
+/** Meet ~2 s lang de beeldsnelheid na het opstarten; onder 35 fps op Android/TV = traag toestel. */
+function measureFps() {
+  if (!(/Android/i.test(navigator.userAgent) || ENV.tvUA)) return;
+  let n = 0, t0 = 0;
+  const step = t => { if (!t0) t0 = t; n++; if (t - t0 < 2000) requestAnimationFrame(step); else {
+    LITE.fps = Math.round(n * 1000 / (t - t0)); LS.set('liteFps', LITE.fps);
+    if (LITE.fps < 35 && !LITE.slow) { LITE.slow = true; const was = document.body.classList.contains('lite'); applyLite();
+      if (!was && liteOn()) { viewKey = ''; render(); toast('Lichte modus aangezet: dit toestel hapert'); } }
+  } };
+  setTimeout(() => requestAnimationFrame(step), 2500);
+}
+{ const f = LS.get('liteFps', null); if (f && f < 35) { LITE.slow = true; LITE.fps = f; } }
+applyLite(); measureFps();
+$('#dkLite').onclick = () => {
+  state.settings.lite = liteOn() ? 'off' : 'on'; saveSettings(); applyLite(); viewKey = ''; render();
+  toast(liteOn() ? 'Lichte modus aan' : 'Lichte modus uit');
+};
 
 // ---------- TV / afstandsbediening ----------
 let autoTV = !!(ENV.cap && LS.get('autoTV', false));

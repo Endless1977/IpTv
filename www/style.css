@@ -394,3 +394,121 @@ body.tv .epnext{font-size:calc(19*var(--u))}
 .about a{color:var(--acc2)}
 @media (max-width:700px){.pk-bar{top:60px;padding:4px 12px 10px}.pk-list{padding:0 8px 40px}.pk-tabs{padding:0 12px 10px}}
 body.tv .brand .crest{width:auto;border-radius:0}
+
+/* =====================================================================
+   Kijkdoos — modern thema (blauwe gloed, oranje accent)
+   ===================================================================== */
+:root{
+  --bg:#060b18; --bg2:#0c1426; --bg3:#142039; --fg:#eef3ff; --mut:#8c9bbb;
+  --acc:#ff8a1f; --acc2:#ffb347; --glow:#2f7dff; --line:#1f3a6b; --r:12px;
+}
+html,body{background:var(--bg)}
+body{background:
+  radial-gradient(1200px 500px at 85% -10%,#12306a55,transparent 60%),
+  radial-gradient(900px 500px at -10% 30%,#0d2a5a40,transparent 60%),
+  linear-gradient(#060b18,#050913) fixed;padding-bottom:70px}
+.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* menubalk */
+.topbar{background:linear-gradient(180deg,#0a1530f2,#081126e6);border-bottom:1px solid var(--line);
+  box-shadow:0 1px 0 #2f7dff33,0 8px 30px #000a;backdrop-filter:blur(8px)}
+.brand{letter-spacing:.5px}
+.brand span{background:linear-gradient(90deg,#fff,#cfe0ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tabs{gap:8px}
+.tabs button{display:flex;align-items:center;gap:8px;padding:9px 16px;border-radius:10px;color:#c9d6f2;
+  background:#0f1b35;border:1px solid #1e3561;transition:background .15s,border-color .15s,box-shadow .15s}
+.tabs button:hover{border-color:#2f5fae;color:#fff}
+.tabs button.active{color:#fff;background:linear-gradient(180deg,#ff9b35,#e86d00);border-color:#ffb36b;
+  box-shadow:0 0 0 1px #ff8a1f55,0 0 18px #ff8a1f88,inset 0 1px 0 #ffffff55}
+.search input{border-radius:999px;background:#0c1730 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238c9bbb' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E") no-repeat 14px center/18px;
+  padding-left:42px;border:1px solid #23406f;box-shadow:inset 0 0 12px #2f7dff22}
+.search input:focus{outline:none;border-color:var(--glow);box-shadow:0 0 0 1px var(--glow),0 0 16px #2f7dff66}
+.iconbtn,.langbtn{background:#0f1b35;border:1px solid #1e3561;color:#d7e3ff}
+.iconbtn:hover,.langbtn:hover{border-color:var(--glow);box-shadow:0 0 12px #2f7dff55}
+
+/* uitgelicht */
+.hero{margin:14px 18px 22px;min-height:300px;border-radius:18px;background:#081128;align-items:center;
+  border:1px solid #2f7dffaa;box-shadow:0 0 0 1px #2f7dff33,0 0 28px #2f7dff55,inset 0 0 40px #2f7dff22}
+.hero .bg{filter:blur(30px) brightness(.35) saturate(1.3)}
+.hero .backdrop{position:absolute;top:0;right:0;bottom:0;width:62%;background-size:cover;background-position:center 25%;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 40%);mask-image:linear-gradient(90deg,transparent,#000 40%);opacity:.7;filter:saturate(1.1) brightness(.7)}
+.hero::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#081128 18%,#08112899 45%,transparent 75%),linear-gradient(0deg,#081128cc,transparent 40%);pointer-events:none}
+.hero .inner{padding:26px 28px;gap:26px;align-items:center;z-index:1}
+.hero img,.hero-ph{width:170px;border-radius:12px;border:1px solid #ffffff22;box-shadow:0 0 0 1px #2f7dff55,0 14px 40px #000c}
+.hero h1{font-size:34px;font-weight:800;text-shadow:0 2px 14px #000}
+.hmeta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#d9e3f8;font-size:15px;margin:2px 0 12px;text-shadow:0 1px 6px #000}
+.hmeta i{font-style:normal;color:#ffffff44}
+.stars{letter-spacing:1px;margin-right:4px}.stars .st{color:#ffffff33}.stars .on{color:#ffb020}
+.stars .half{background:linear-gradient(90deg,#ffb020 50%,#ffffff33 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{max-width:620px;font-size:16px;color:#e2e9f8;text-shadow:0 1px 8px #000}
+.btn.primary{background:linear-gradient(180deg,#ffa040,#f07800);color:#1a0a00;box-shadow:0 0 18px #ff8a1f66,inset 0 1px 0 #ffffff66}
+.btn.big{display:inline-flex;align-items:center;gap:10px;padding:12px 28px;font-size:17px;border-radius:10px}
+.btn.big .ic{fill:currentColor;stroke:none}
+
+/* rijen */
+.row-head{align-items:center;padding:0 18px 10px;gap:10px}
+.row-head .rh-ic{display:grid;place-items:center;color:var(--acc);border-left:3px solid var(--acc);padding-left:8px;height:22px}
+.row-head h2{font-size:19px;font-weight:800}
+.row-head .count{background:#0f1b35;border:1px solid #1e3561;padding:1px 8px;border-radius:999px}
+.row-head .more{color:var(--acc);font-weight:700;font-size:14px}
+.row{margin-bottom:26px}
+
+/* kaarten: titel over de poster */
+.card{border-radius:12px}
+.thumb{border-radius:12px;border:1px solid #2a4373;background:#0c1730;box-shadow:0 6px 18px #0009;transition:border-color .15s,box-shadow .15s}
+.card:hover .thumb,.card:focus-visible .thumb{border-color:#5aa0ff;box-shadow:0 0 0 1px #5aa0ff,0 0 22px #2f7dffaa;outline:none}
+.card:hover,.card:focus-visible{transform:translateY(-4px) scale(1.04)}
+.cap{position:absolute;left:0;right:0;bottom:0;padding:26px 8px 8px;background:linear-gradient(transparent,#000000d9 55%);text-align:center}
+.cap .t{margin:0;font-size:13px;font-weight:700;color:#fff;text-shadow:0 1px 4px #000;-webkit-line-clamp:2}
+.cap .s{font-size:11px;color:#c3cde3}
+.cap .s:empty{display:none}
+.badge.rate{top:6px;left:6px;right:auto;background:#000b;color:#ffcf5a;border:1px solid #ffcf5a55}
+.card.logo .cap{background:linear-gradient(transparent,#000c 60%)}
+
+/* overlays & vensters */
+.overlay,.modal-card{background:linear-gradient(180deg,#0a1430,#070d1e)}
+.modal-card{border:1px solid #2f7dff88;box-shadow:0 0 30px #2f7dff44}
+.ov-head{background:#081126ee;border-bottom:1px solid var(--line)}
+
+/* onderbalk */
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:25;display:flex;align-items:center;gap:12px;
+  padding:8px 14px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#0a1532f2,#060c1df5);
+  border-top:1px solid #2f7dff88;box-shadow:0 -1px 0 #2f7dff33,0 -10px 30px #000b;backdrop-filter:blur(8px)}
+.dock-l{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.dock-crest{height:30px}
+.dock .status{padding:0;font-size:14px;color:#d7e3ff;min-height:0}
+.dock .status:empty::before{content:'Klaar';color:#9fb3d8}
+.dock-r{display:flex;gap:8px;padding-left:22px;position:relative}
+.dbtn{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:9px;background:#0f1b35;border:1px solid #2a4a85;color:#e3ecff;font-weight:600}
+.dbtn:hover,.dbtn:focus-visible{border-color:var(--glow);box-shadow:0 0 14px #2f7dff77;outline:none}
+.dbtn.sq{padding:8px 10px}
+.dbtn.on{background:linear-gradient(180deg,#ffa040,#f07800);border-color:#ffb36b;color:#1a0a00}
+body.lock .dock{display:none}
+@media (max-width:700px){
+  .dock{gap:6px;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+  .dbtn span{display:none}.dbtn{padding:8px 10px}.dock-crest{height:24px}.dock-r{padding-left:0}
+  .tabs button span{display:none}.tabs button{padding:8px 11px}
+  .hero{min-height:230px}.hero .backdrop{width:100%;opacity:.35}.hero img,.hero-ph{width:110px}.hero h1{font-size:22px}.hmeta{font-size:13px}
+}
+body.tv .dock{padding:calc(8*var(--u)) 4vw}
+body.tv .dbtn{font-size:calc(17*var(--u))}
+
+/* =====================================================================
+   Lichte modus — soepel op oude / trage Android-tv's
+   ===================================================================== */
+body.lite{background:#060b18}
+body.lite *,body.lite *::before,body.lite *::after{transition:none!important;animation:none!important;backdrop-filter:none!important;text-shadow:none!important}
+body.lite .topbar,body.lite .dock,body.lite .modal{backdrop-filter:none!important}
+body.lite .modal{background:#000d}
+body.lite .hero{box-shadow:none;border-color:#2f7dff66}
+body.lite .hero .bg,body.lite .hero .backdrop{display:none}
+body.lite .thumb,body.lite .tabs button,body.lite .btn,body.lite .dbtn,body.lite .modal-card,body.lite .search input,body.lite .topbar,body.lite .dock{box-shadow:none!important}
+body.lite .card:hover,body.lite .card:focus-visible{transform:none}
+body.lite .card:focus-visible .thumb,body.lite .card:hover .thumb{border-color:var(--acc);box-shadow:none}
+body.lite .card:focus-visible .thumb{outline:3px solid var(--acc);outline-offset:-1px}
+body.lite .strip{scroll-snap-type:none;scroll-behavior:auto}
+body.lite .row{content-visibility:auto;contain-intrinsic-size:auto 320px}
+body.lite .cap{background:#000c;padding-top:6px}
+body.lite .tabs button.active{background:var(--acc)}
+body.lite #splash img{animation:none}
+body.tv .search input{padding-left:calc(44*var(--u))!important;background-position:calc(14*var(--u)) center;background-size:calc(20*var(--u))}

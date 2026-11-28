@@ -10,6 +10,12 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 
 **Downloads (Android .apk / Windows .exe):** [Releases → latest](https://github.com/Endless1977/IpTv/releases/latest)
 
+![Kijkdoos](docs/screenshots/films.png)
+
+<img src="docs/screenshots/mobiel.png" alt="Mobiel" width="220"> <img src="docs/screenshots/lichte-modus-tv.png" alt="Lichte modus op een oude tv" width="560">
+
+*Screenshots met voorbeelddata.*
+
 ## Wat zit erin
 - **Films** en **Series** (en **Live TV** zodra er zenders zijn), Netflix-achtige rijen met thumbnails
 - **Gratis bronnen:**
@@ -28,6 +34,11 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 - **Altijd een plaatje:** posters worden klein (sneller, vooral op Android TV) ingeladen. Ontbreekt er een of laadt hij niet, dan zoekt Kijkdoos er zelf een (iTunes); lukt dat niet, dan staat er een kleurvlak met initialen.
 - **Hoogste kwaliteit:** de webspeler kiest bij HLS altijd de variant met de hoogste bitrate, mpv (Windows) start met `--hls-bitrate=max` en een grote buffer, en bij Internet Archive wordt per titel het grootste (= beste) mp4-bestand gekozen. (mpv/MPVNova op Android doen standaard al `hls-bitrate=max`.)
 - Zoeken, detailpagina's, automatisch volgende aflevering, "Kopieer link" voor VLC.
+
+## Lichte modus (oude Android-tv's)
+⚙ → *Lichte modus* (Automatisch / Aan / Uit) of de knop **⚡ Licht** in de onderbalk. Zet gloed, vervaging, animaties en grote plaatjes uit
+en laadt minder kaarten tegelijk. *Automatisch* gaat aan bij Android 9 of ouder, een oude WebView (Chrome < 90), ≤ 2 GB geheugen,
+weinig kernen, of als het beeld bij het opstarten merkbaar hapert (< 35 fps). In de instellingen staat waarom hij aan staat.
 
 ## Installeren
 | Platform | Hoe |
