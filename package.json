@@ -1,8 +1,8 @@
 {
   "name": "kijkdoos",
-  "version": "1.0.0",
+  "version": "1.4.0",
   "description": "Kijkdoos IPTV — gratis films, series en live tv + eigen abonnementen (Android, Windows, web)",
-  "author": "Endless1977",
+  "author": "Regtur",
   "license": "MIT",
   "main": "electron/main.js",
   "scripts": {
@@ -23,9 +23,10 @@
     "electron-builder": "^25.1.8"
   },
   "build": {
-    "appId": "nl.endless.kijkdoos",
+    "appId": "nl.regtur.kijkdoos",
     "productName": "Kijkdoos",
     "files": ["www/**", "electron/**", "package.json"],
+    "extraResources": [{ "from": "build/mpv", "to": "mpv", "filter": ["**/*"] }],
     "directories": { "output": "dist", "buildResources": "build" },
     "win": { "target": ["nsis", "portable"], "icon": "build/icon.png" },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "artifactName": "Kijkdoos-Setup-${version}.exe" },

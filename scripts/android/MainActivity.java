@@ -1,4 +1,4 @@
-package nl.endless.kijkdoos;
+package __PKG__;
 
 import android.graphics.Color;
 import android.os.Bundle;
@@ -16,10 +16,10 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ExternalPlayerPlugin.class);
+        registerPlugin(CastPlugin.class);
         super.onCreate(savedInstanceState);
 
-        // De app begint ónder de statusbalk/notch en eindigt boven de navigatiebalk,
-        // zodat het menu (⚙) in staande stand gewoon bereikbaar is.
+        // App begint onder de statusbalk/notch en eindigt boven de navigatiebalk (menu bereikbaar in staande stand)
         getWindow().setStatusBarColor(Color.parseColor("#0B0D14"));
         getWindow().setNavigationBarColor(Color.parseColor("#0B0D14"));
         View root = findViewById(android.R.id.content);

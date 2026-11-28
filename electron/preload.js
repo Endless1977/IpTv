@@ -1,7 +1,16 @@
-// Brug tussen de app en Windows: externe speler zoeken/kiezen/starten.
+// Brug tussen de web-app en Windows: externe spelers (VLC, mpv, …) starten en vinden.
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('kdNative', {
-  detectPlayers: () => ipcRenderer.invoke('players:detect'),
-  browsePlayer: () => ipcRenderer.invoke('players:browse'),
-  openPlayer: opts => ipcRenderer.invoke('players:open', opts),
+  detectPlayers: () => ipcRenderer.invoke('kd:detectPlayers'),
+  browsePlayer: () => ipcRenderer.invoke('kd:browsePlayer'),
+  openPlayer: opts => ipcRenderer.invoke('kd:openPlayer', opts),
+  download: o => ipcRenderer.invoke('kd:download', o),
+  pauseDownload: id => ipcRenderer.invoke('kd:dlpause', id),
+  removeDownload: id => ipcRenderer.invoke('kd:dlremove', id),
+  openDownloads: () => ipcRenderer.invoke('kd:dlfolder'),
+  onDownloadProgress: cb => ipcRenderer.on('kd:dlprogress', (_e, d) => cb(d)),
+  castDevices: () => ipcRenderer.invoke('kd:castDevices'),
+  castStart: o => ipcRenderer.invoke('kd:castStart', o),
+  castControl: o => ipcRenderer.invoke('kd:castControl', o),
+  onCastState: cb => ipcRenderer.on('kd:caststate', (_e, d) => cb(d)),
 });

@@ -1,5 +1,5 @@
 {
-  "appId": "nl.endless.kijkdoos",
+  "appId": "nl.regtur.kijkdoos",
   "appName": "Kijkdoos",
   "webDir": "www",
   "server": { "androidScheme": "http", "cleartext": true },
