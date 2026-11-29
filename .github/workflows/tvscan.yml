@@ -48,15 +48,21 @@ jobs:
         with:
           name: tv-scan
           path: pc
-      - name: Script controleren met Windows PowerShell 5.1
+      - name: Scripts controleren met Windows PowerShell 5.1
         shell: powershell
         run: |
-          $errs = $null; $tok = $null
-          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\pc\TV-Scan-PC.ps1", [ref]$tok, [ref]$errs) | Out-Null
-          if ($errs.Count) { $errs | ForEach-Object { Write-Host "$($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
-          $txt = Get-Content "$PWD\pc\TV-Scan-PC.ps1" -Raw
-          if (-not $txt.Contains('ge' + [char]0xEF + 'nstalleerd')) { Write-Host 'Codering klopt niet'; exit 1 }
-          Write-Host 'Script OK'
+          $bad = 0
+          foreach ($f in Get-ChildItem pc\*.ps1) {
+            $errs = $null; $tok = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tok, [ref]$errs) | Out-Null
+            if ($errs.Count) { $errs | ForEach-Object { Write-Host "$($f.Name):$($_.Extent.StartLineNumber): $($_.Message)" }; $bad++ }
+            $b = [IO.File]::ReadAllBytes($f.FullName)
+            if (-not ($b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF)) { Write-Host "$($f.Name): geen UTF-8 BOM"; $bad++ }
+            $txt = Get-Content $f.FullName -Raw
+            if (-not $txt.Contains('ge' + [char]0xEF + 'nstalleerd')) { Write-Host "$($f.Name): codering klopt niet"; $bad++ }
+            Write-Host "$($f.Name) gecontroleerd"
+          }
+          if ($bad) { exit 1 }
       - name: Zip maken
         shell: powershell
         run: Compress-Archive -Path pc\* -DestinationPath TV-Scan-PC.zip -Force

@@ -27,6 +27,12 @@ STAP 4 — Op de pc
   Het programma installeert TV-Scan, laat hem scannen en zet alles in een zip op je bureaublad.
   Upload die zip naar Claude.
 
+OPRUIMEN (na de scan)
+  Dubbelklik 'Start TV-Opruimen.bat'. Je ziet een lijst met apps die worden UITGEZET (YouTube,
+  YouTube Music, Play Films, Play Games, winkeldemo, Agenda-sync) plus 'animaties 0,5x'.
+  Netflix, Disney+ en Prime Video blijven staan. Typ een nummer om iets aan/uit te vinken,
+  Enter om uit te voeren. Alles is omkeerbaar: start opnieuw en kies H (herstellen).
+
 PROBLEMEN
   • 'Verbinding mislukt': staan pc en tv op hetzelfde netwerk? Klopt het IP-adres? Staat
     netwerk-foutopsporing aan? Zet de tv eventueel even uit en aan.
