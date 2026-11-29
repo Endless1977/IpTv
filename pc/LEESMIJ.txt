@@ -1,0 +1,34 @@
+﻿TV-SCAN-PC  —  je Android-tv uitlezen vanaf je Windows-pc
+==========================================================
+
+Je hebt geen bestandsbeheer of browser op de tv nodig: je pc doet alles via het netwerk.
+Er wordt niets verwijderd of veranderd; alleen de app TV-Scan wordt op de tv gezet.
+
+STAP 1 — Op de tv: ontwikkelaarsopties aanzetten (eenmalig)
+  Instellingen > Apparaatvoorkeuren > Over  (Google TV: Instellingen > Systeem > Over)
+  Ga naar 'Build' (of 'Android TV OS-build') en druk 7 keer achter elkaar op OK.
+  Je krijgt de melding 'Je bent nu ontwikkelaar'.
+
+STAP 2 — Op de tv: netwerk-foutopsporing aanzetten
+  Instellingen > Apparaatvoorkeuren > Ontwikkelaarsopties  (Google TV: Systeem > Ontwikkelaarsopties)
+  Zet 'USB-foutopsporing' AAN en, als die er is, 'Netwerk-foutopsporing' / 'ADB via netwerk' AAN.
+  Nieuwere Google TV's hebben in plaats daarvan 'Draadloze foutopsporing' — zet die aan.
+
+STAP 3 — IP-adres van de tv opzoeken
+  Instellingen > Netwerk en internet > (je netwerk)  — bijvoorbeeld 192.168.1.50
+
+STAP 4 — Op de pc
+  Pak deze zip uit naar een map, dubbelklik 'Start TV-Scan-PC.bat' en vul het IP-adres in.
+  Op de tv verschijnt 'USB-foutopsporing toestaan?': vink 'Altijd toestaan' aan en kies Toestaan.
+  (Draadloze foutopsporing met koppelcode? Het programma vraagt dan zelf om het koppel-adres en de code.)
+
+  Het programma installeert TV-Scan, laat hem scannen en zet alles in een zip op je bureaublad.
+  Upload die zip naar Claude.
+
+PROBLEMEN
+  • 'Verbinding mislukt': staan pc en tv op hetzelfde netwerk? Klopt het IP-adres? Staat
+    netwerk-foutopsporing aan? Zet de tv eventueel even uit en aan.
+  • Windows vraagt toestemming voor het netwerk (firewall): kies Toestaan.
+  • 'Windows heeft uw pc beschermd': klik 'Meer informatie' > 'Toch uitvoeren'.
+
+Na afloop (als we klaar zijn met opruimen): zet netwerk-foutopsporing op de tv weer uit.

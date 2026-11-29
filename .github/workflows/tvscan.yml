@@ -38,3 +38,29 @@ jobs:
             **TV-Scan** leest je Android-tv uit en zet een rapport (.txt + .json) op de USB-stick.
             Installeren: zet `TV-Scan.apk` op de stick of gebruik *Downloader*/*Send Files to TV*.
           files: TV-Scan.apk
+
+  pc:
+    needs: apk
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tv-scan
+          path: pc
+      - name: Script controleren met Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $errs = $null; $tok = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\pc\TV-Scan-PC.ps1", [ref]$tok, [ref]$errs) | Out-Null
+          if ($errs.Count) { $errs | ForEach-Object { Write-Host "$($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
+          $txt = Get-Content "$PWD\pc\TV-Scan-PC.ps1" -Raw
+          if ($txt -notmatch 'geïnstalleerd') { Write-Host 'Codering klopt niet'; exit 1 }
+          Write-Host 'Script OK'
+      - name: Zip maken
+        shell: powershell
+        run: Compress-Archive -Path pc\* -DestinationPath TV-Scan-PC.zip -Force
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tv-scan
+          files: TV-Scan-PC.zip

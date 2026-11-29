@@ -77,6 +77,8 @@ public class MainActivity extends Activity {
         root.addView(report);
         setContentView(sv);
         scanBtn.requestFocus();
+        // Vanaf de pc (TV-Scan-PC) gestart: meteen scannen
+        if (getIntent() != null && getIntent().getBooleanExtra("autoscan", false)) { ui.postDelayed(this::scan, 600); }
         status.setText(usbDirs().isEmpty()
                 ? "⚠ Geen USB-stick gevonden. Steek hem in en druk op 'Scan starten' (anders wordt het rapport op de tv zelf bewaard)."
                 : "USB-stick gevonden. Druk op 'Scan starten'.");
@@ -155,10 +157,9 @@ public class MainActivity extends Activity {
             for (File d : usbDirs()) if (write(new File(d, base + ".txt"), txt) && write(new File(d, base + ".json"), js)) saved.add("USB: " + d.getAbsolutePath());
             String tree = prefs().getString("tree", null);
             if (tree != null && writeTree(Uri.parse(tree), base, txt, js)) saved.add("gekozen map op USB");
-            if (saved.isEmpty()) {
-                File d = getExternalFilesDir(null);
-                if (d != null && write(new File(d, base + ".txt"), txt) && write(new File(d, base + ".json"), js)) saved.add("tv zelf: " + d.getAbsolutePath());
-            }
+            // altijd ook op de tv zelf, zodat de pc het via netwerk-foutopsporing kan ophalen
+            File own = getExternalFilesDir(null);
+            if (own != null && write(new File(own, base + ".txt"), txt) && write(new File(own, base + ".json"), js)) saved.add("tv zelf: " + own.getAbsolutePath());
             final String msg = saved.isEmpty() ? "⚠ Opslaan is niet gelukt. Het rapport staat hieronder op het scherm."
                     : "✓ Klaar! Opgeslagen als " + base + ".txt / .json\n   " + android.text.TextUtils.join("\n   ", saved)
                       + "\nOp je pc staat het in de map Android/data/nl.endless.tvscan/files op de stick (als je geen map koos)."
