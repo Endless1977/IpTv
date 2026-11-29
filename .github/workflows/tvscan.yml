@@ -55,7 +55,7 @@ jobs:
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD\pc\TV-Scan-PC.ps1", [ref]$tok, [ref]$errs) | Out-Null
           if ($errs.Count) { $errs | ForEach-Object { Write-Host "$($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
           $txt = Get-Content "$PWD\pc\TV-Scan-PC.ps1" -Raw
-          if ($txt -notmatch 'geïnstalleerd') { Write-Host 'Codering klopt niet'; exit 1 }
+          if (-not $txt.Contains('ge' + [char]0xEF + 'nstalleerd')) { Write-Host 'Codering klopt niet'; exit 1 }
           Write-Host 'Script OK'
       - name: Zip maken
         shell: powershell
