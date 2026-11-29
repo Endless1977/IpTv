@@ -33,6 +33,11 @@ OPRUIMEN (na de scan)
   Netflix, Disney+ en Prime Video blijven staan. Typ een nummer om iets aan/uit te vinken,
   Enter om uit te voeren. Alles is omkeerbaar: start opnieuw en kies H (herstellen).
 
+APPS OP DE TV ZETTEN
+  Dubbelklik 'Start TV-Apps.bat' en kies Kijkdoos, Klankstroom of allebei: de nieuwste versie wordt
+  van GitHub gehaald en op de tv gezet (al geïnstalleerd = bijwerken, instellingen blijven).
+  Met E kies je een eigen APK-bestand. Je kunt APK-bestanden ook op 'Start TV-Apps.bat' slepen.
+
 PROBLEMEN
   • 'Verbinding mislukt': staan pc en tv op hetzelfde netwerk? Klopt het IP-adres? Staat
     netwerk-foutopsporing aan? Zet de tv eventueel even uit en aan.
