@@ -14,11 +14,13 @@ STAP 2 — Op de tv: netwerk-foutopsporing aanzetten
   Zet 'USB-foutopsporing' AAN en, als die er is, 'Netwerk-foutopsporing' / 'ADB via netwerk' AAN.
   Nieuwere Google TV's hebben in plaats daarvan 'Draadloze foutopsporing' — zet die aan.
 
-STAP 3 — IP-adres van de tv opzoeken
-  Instellingen > Netwerk en internet > (je netwerk)  — bijvoorbeeld 192.168.1.50
+STAP 3 — IP-adres (mag je overslaan)
+  Druk in het programma gewoon op Enter: het zoekt de tv zelf op je thuisnetwerk.
+  Lukt dat niet, vul dan het adres in uit Instellingen > Netwerk en internet > (je netwerk).
+  Staan daar alleen lange IPv6-adressen (zoals fd4c:4b32:...)? Die werken ook.
 
 STAP 4 — Op de pc
-  Pak deze zip uit naar een map, dubbelklik 'Start TV-Scan-PC.bat' en vul het IP-adres in.
+  Pak deze zip uit naar een map, dubbelklik 'Start TV-Scan-PC.bat' en druk op Enter (of vul het IP-adres in).
   Op de tv verschijnt 'USB-foutopsporing toestaan?': vink 'Altijd toestaan' aan en kies Toestaan.
   (Draadloze foutopsporing met koppelcode? Het programma vraagt dan zelf om het koppel-adres en de code.)
 

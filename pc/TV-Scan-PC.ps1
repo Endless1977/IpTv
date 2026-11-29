@@ -34,10 +34,52 @@ Say "Op de tv moet 'Netwerk-foutopsporing' (of 'Draadloze foutopsporing') aan st
 $last = ''
 $lastFile = Join-Path $here 'laatste-tv.txt'
 if (Test-Path $lastFile) { $last = (Get-Content $lastFile -Raw).Trim() }
-$ip = Read-Host ("IP-adres van de tv" + $(if ($last) { " [Enter = $last]" } else { " (bijv. 192.168.1.50)" }))
-if (-not $ip) { $ip = $last }
-if (-not $ip) { Stop-Here "Geen IP-adres ingevuld." }
-$serial = if ($ip -match ':\d+$') { $ip } else { "${ip}:5555" }
+# Zoekt op het thuisnetwerk naar apparaten met netwerk-foutopsporing aan (poort 5555)
+function Find-Tvs {
+    $nets = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' -and $_.PrefixOrigin -ne 'WellKnown' }
+    $found = @()
+    foreach ($n in $nets) {
+        $base = ($n.IPAddress -split '\.')[0..2] -join '.'
+        Say "Zoeken in $base.1 - $base.254 ..." Yellow
+        $tasks = @{}
+        foreach ($i in 1..254) {
+            $addr = "$base.$i"
+            if ($addr -eq $n.IPAddress) { continue }
+            $c = New-Object System.Net.Sockets.TcpClient
+            $tasks[$addr] = @($c, $c.ConnectAsync($addr, 5555))
+        }
+        Start-Sleep -Milliseconds 2500
+        foreach ($k in $tasks.Keys) {
+            $c, $t = $tasks[$k]
+            if ($t.Status -eq 'RanToCompletion' -and $c.Connected) { $found += $k }
+            try { $c.Close() } catch {}
+        }
+    }
+    return $found | Sort-Object -Unique
+}
+
+$ip = Read-Host ("IP-adres van de tv" + $(if ($last) { " [Enter = $last, of typ 'zoek']" } else { " (Enter = automatisch zoeken)" }))
+if (-not $ip -and $last) { $ip = $last }
+if (-not $ip -or $ip -eq 'zoek') {
+    $tvs = @(Find-Tvs)
+    if ($tvs.Count -eq 0) {
+        Stop-Here ("Geen tv gevonden met netwerk-foutopsporing aan.`n" +
+            "Staat 'Netwerk-foutopsporing' / 'ADB via netwerk' aan in de ontwikkelaarsopties? Staan pc en tv op hetzelfde netwerk?`n" +
+            "Je kunt ook het lange IPv6-adres van de tv invullen (bijv. fd4c:4b32:...).")
+    }
+    if ($tvs.Count -eq 1) { $ip = $tvs[0]; Say "Gevonden: $ip" Green }
+    else {
+        Say "Meerdere apparaten gevonden:" Yellow
+        for ($i = 0; $i -lt $tvs.Count; $i++) { Say ("  {0}. {1}" -f ($i + 1), $tvs[$i]) }
+        $pick = Read-Host "Welk nummer is de tv?"
+        $ip = $tvs[[int]$pick - 1]
+    }
+}
+$ip = $ip.Trim()
+if ($ip -match '^\[.+\]:\d+$' -or $ip -match '^[\d.]+:\d+$') { $serial = $ip }          # met poort
+elseif ($ip -match ':.*:') { $serial = "[$($ip.Trim('[',']'))]:5555" }                    # IPv6-adres
+else { $serial = "${ip}:5555" }
 
 function Get-State($s) {
     $lines = & $adb devices 2>$null
