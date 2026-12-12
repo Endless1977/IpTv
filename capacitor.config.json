@@ -1,8 +1,23 @@
 {
-  "appId": "nl.regtur.kijkdoos",
-  "appName": "Kijkdoos",
+  "appId": "nl.regtur.kinox",
+  "appName": "KinoX",
   "webDir": "www",
-  "server": { "androidScheme": "http", "cleartext": true },
-  "android": { "allowMixedContent": true },
-  "plugins": { "CapacitorHttp": { "enabled": true } }
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  },
+  "ios": {
+    "contentInset": "always",
+    "allowsLinkPreview": false,
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "backgroundColor": "#07080f"
 }

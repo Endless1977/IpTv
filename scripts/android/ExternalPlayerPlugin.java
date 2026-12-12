@@ -4,7 +4,9 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 
 import androidx.activity.result.ActivityResult;
 
@@ -18,7 +20,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 import androidx.core.content.FileProvider;
 
+import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -48,6 +52,9 @@ public class ExternalPlayerPlugin extends Plugin {
         String pkg = call.getString("package", "");
         if (pkg == null) pkg = "";
 
+        // Ingebouwde mpv (libmpv in de app zelf): telefoon = mpv-bediening, tv = MPVNova-stijl
+        if (EMBEDDED.equals(pkg)) { openEmbedded(call, url, title); return; }
+
         Intent i = new Intent(Intent.ACTION_VIEW);
         i.putExtra("title", title);
         i.putExtra("return_result", true);          // MX Player / Just Player / mpv-android
@@ -61,7 +68,7 @@ public class ExternalPlayerPlugin extends Plugin {
         }
 
         // Ondertitel (OpenSubtitles): MX/Just Player lezen "subs", VLC "subtitles_location"
-        String subUrl = call.getData() == null ? "" : call.getData().optString("subUrl", "");
+        String subUrl = subUrlOf(call);
         if (subUrl != null && !subUrl.isEmpty()) {
             Uri su = Uri.parse(subUrl);
             String subLang = call.getData() == null ? "" : call.getData().optString("subLang", "");
@@ -119,6 +126,37 @@ public class ExternalPlayerPlugin extends Plugin {
         }
         if (!pkg.isEmpty() && !installed(pkg)) call.reject("niet geïnstalleerd volgens Android [" + describe(url, pkg, "alle typen") + "]", "NOT_INSTALLED");
         else call.reject("geen speler gevonden die dit adres opent [" + describe(url, pkg, "alle typen") + "]", "OPEN_FAILED");
+    }
+
+    /** Ondertitel-adres: een gewone link, of (subText) tekst uit een zip die KinoX zelf lokaal aanbiedt. */
+    private String subUrlOf(PluginCall call) {
+        if (call.getData() == null) return "";
+        String text = call.getData().optString("subText", "");
+        if (text != null && !text.isEmpty()) {
+            String u = SubServer.serve(text);
+            if (!u.isEmpty()) return u;
+        }
+        return call.getData().optString("subUrl", "");
+    }
+
+    /** Pakketnaam waarmee de web-app om de ingebouwde mpv vraagt. */
+    static final String EMBEDDED = "@mpv";
+
+    private void openEmbedded(PluginCall call, String url, String title) {
+        if (!MpvActivity.Mpv.present(getContext())) { call.reject("ingebouwde mpv ontbreekt in deze build", "NO_EMBED"); return; }
+        Intent i = new Intent(getContext(), MpvActivity.class);
+        i.putExtra("url", url);
+        i.putExtra("title", title);
+        i.putExtra("position", call.getData() == null ? 0L : call.getData().optLong("position", 0));
+        i.putExtra("subUrl", subUrlOf(call));
+        i.putExtra("subLang", call.getString("subLang", ""));
+        i.putExtra("live", Boolean.TRUE.equals(call.getBoolean("live", false)));
+        i.putExtra("tv", isTv());
+        try {
+            startActivityForResult(call, i, "onPlayerResult");
+        } catch (Exception e) {
+            call.reject("ingebouwde mpv: " + e.getMessage(), "NO_EMBED");
+        }
     }
 
     /** Korte diagnose voor in de foutmelding: schema, poort, pakket en of Android er een activiteit voor ziet. */
@@ -194,7 +232,7 @@ public class ExternalPlayerPlugin extends Plugin {
                     c = (HttpURLConnection) new URL(cur).openConnection();
                     c.setInstanceFollowRedirects(false);
                     c.setConnectTimeout(20000); c.setReadTimeout(30000);
-                    c.setRequestProperty("User-Agent", "Kijkdoos/1.2");
+                    c.setRequestProperty("User-Agent", "KinoX/1.2");
                     if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
                     int code = c.getResponseCode();
                     if (code >= 300 && code < 400 && c.getHeaderField("Location") != null) {
@@ -270,6 +308,7 @@ public class ExternalPlayerPlugin extends Plugin {
         Intent data = result == null ? null : result.getData();
         if (data != null && data.getExtras() != null) {
             Bundle b = data.getExtras();
+            if (b.getString("error") != null) { ret.put("error", b.getString("error")); ret.put("engine", b.getBoolean("engineError", false)); }   // ingebouwde mpv kon niet starten
             // MX-protocol (MX, Just Player, mpv-android) en VLC gebruiken verschillende sleutels
             pos = num(b, "position", "extra_position");
             dur = num(b, "duration", "extra_duration");
@@ -319,6 +358,15 @@ public class ExternalPlayerPlugin extends Plugin {
     /** Is dit een Android TV / Google TV / Fire TV-apparaat? (bepaalt of MPVNova of mpv de standaardspeler is) */
     @PluginMethod
     public void deviceInfo(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("tv", isTv());
+        o.put("mpv", installed("is.xyz.mpv"));
+        o.put("mpvnova", installed("app.mpvnova.player"));
+        o.put("mpvEmbedded", MpvActivity.Mpv.present(getContext()));
+        call.resolve(o);
+    }
+
+    private boolean isTv() {
         boolean tv = false;
         try {
             android.app.UiModeManager um = (android.app.UiModeManager) getContext().getSystemService(android.content.Context.UI_MODE_SERVICE);
@@ -326,11 +374,69 @@ public class ExternalPlayerPlugin extends Plugin {
             if (!tv) tv = getContext().getPackageManager().hasSystemFeature("android.software.leanback")
                     && !getContext().getPackageManager().hasSystemFeature("android.hardware.touchscreen");
         } catch (Exception ignored) { }
-        JSObject o = new JSObject();
-        o.put("tv", tv);
-        o.put("mpv", installed("is.xyz.mpv"));
-        o.put("mpvnova", installed("app.mpvnova.player"));
-        call.resolve(o);
+        return tv;
+    }
+
+    /** MPVNova (de echte Android-TV-speler, MIT-licentie) van GitHub halen en de installatie laten starten. */
+    @PluginMethod
+    public void installNova(final PluginCall call) {
+        final android.content.Context ctx = getContext();
+        new Thread(() -> {
+            try {
+                if (Build.VERSION.SDK_INT >= 26 && !ctx.getPackageManager().canRequestPackageInstalls()) {
+                    Intent st = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.getPackageName()));
+                    st.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(st);
+                    call.reject("Zet bij KinoX “Onbekende apps installeren” aan en kies daarna nogmaals Installeren.", "NEED_PERMISSION");
+                    return;
+                }
+                JSONArray assets = new JSONObject(httpText("https://api.github.com/repos/Laskco/mpvNova/releases/latest")).getJSONArray("assets");
+                String best = null, alt = null, any = null;
+                for (int k = 0; k < assets.length(); k++) {
+                    JSONObject a = assets.getJSONObject(k);
+                    String n = a.optString("name", "").toLowerCase(java.util.Locale.ROOT), u = a.optString("browser_download_url", "");
+                    if (!n.endsWith(".apk") || u.isEmpty()) continue;
+                    if (any == null) any = u;
+                    if (n.contains("universal")) { if (n.contains("api29")) { if (alt == null) alt = u; } else { best = u; break; } }
+                }
+                if (best == null) best = alt != null ? alt : any;
+                if (best == null) throw new Exception("geen APK in de nieuwste release gevonden");
+                File out = new File(ctx.getCacheDir(), "mpvnova.apk");
+                downloadTo(best, out);
+                Uri u = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", out);
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(u, "application/vnd.android.package-archive");
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(i);
+                call.resolve();
+            } catch (Throwable e) {
+                call.reject("MPVNova installeren mislukt: " + e.getMessage(), "INSTALL_FAILED");
+            }
+        }, "kx-install-nova").start();
+    }
+
+    private static HttpURLConnection openGet(String url) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setInstanceFollowRedirects(true);
+        c.setRequestProperty("User-Agent", "KinoX");
+        c.setRequestProperty("Accept", "application/vnd.github+json, */*");
+        if (c.getResponseCode() / 100 != 2) throw new Exception("HTTP " + c.getResponseCode());
+        return c;
+    }
+    private static String httpText(String url) throws Exception {
+        HttpURLConnection c = openGet(url);
+        try (InputStream in = c.getInputStream()) {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); byte[] buf = new byte[8192]; int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            return bo.toString("UTF-8");
+        } finally { c.disconnect(); }
+    }
+    private static void downloadTo(String url, File out) throws Exception {
+        HttpURLConnection c = openGet(url);
+        try (InputStream in = c.getInputStream(); FileOutputStream fo = new FileOutputStream(out)) {
+            byte[] buf = new byte[65536]; int n;
+            while ((n = in.read(buf)) > 0) fo.write(buf, 0, n);
+        } finally { c.disconnect(); }
     }
 
     @PluginMethod

@@ -1,17 +1,26 @@
 // Windows-app: laadt de web-app zonder browserbeperkingen (geen CORS, http-streams toegestaan)
 // en kan streams doorgeven aan een externe speler (VLC, mpv, MPC-HC, PotPlayer, …).
-const { app, BrowserWindow, shell, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, dialog, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Instellingen/geschiedenis staan in de oude gebruikersmap (van vóór de naam KinoX): zo blijven ze behouden
+try { app.setPath('userData', path.join(app.getPath('appData'), 'Kijkdoos')); } catch {}
+
+// Ingebouwde mpv: mpv tekent in een apart, door KinoX aangestuurd (niet-Chromium) hostvenster, zodat KinoX gewoon
+// met hardwareversnelling kan blijven tekenen. De oude methode (hardwareversnelling van KinoX uitzetten via een vlag)
+// is niet meer nodig: een eventuele oude vlag wordt hier opgeruimd.
+const embedSwFlag = () => path.join(app.getPath('userData'), 'embed-sw.flag');
+try { fs.rmSync(embedSwFlag(), { force: true }); } catch {}
+ipcMain.handle('kd:embedSw', () => ({ ok: true }));
 
 function createWindow() {
   const win = new BrowserWindow({
     width: 1360, height: 840, minWidth: 420, minHeight: 500,
-    backgroundColor: '#0b0d14', autoHideMenuBar: true, title: 'Kijkdoos',
+    backgroundColor: '#07080f', autoHideMenuBar: true, title: 'KinoX',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
       webSecurity: false, allowRunningInsecureContent: true, contextIsolation: true,
@@ -19,6 +28,8 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, '..', 'www', 'index.html'));
+  // De app draait vanaf een bestand (geen http-herkomst); YouTube's ingebouwde speler eist een herkomst (anders "fout 153")
+  win.webContents.session.webRequest.onBeforeSendHeaders({ urls: ['https://www.youtube-nocookie.com/*', 'https://www.youtube.com/embed/*'] }, (d, cb) => { d.requestHeaders['Referer'] = 'https://kinox.app/'; cb({ requestHeaders: d.requestHeaders }); });
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   // F11 = volledig scherm
   win.webContents.on('before-input-event', (e, input) => {
@@ -64,7 +75,7 @@ function splitArgs(s) {
 }
 
 function writePlaylist(items) {
-  const dir = path.join(os.tmpdir(), 'kijkdoos');
+  const dir = path.join(os.tmpdir(), 'kinox');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `lijst-${Date.now()}.m3u`);
   const clean = t => String(t || '').replace(/[\r\n]+/g, ' ');
@@ -72,10 +83,64 @@ function writePlaylist(items) {
   return file;
 }
 function cleanTemp() {
-  const dir = path.join(os.tmpdir(), 'kijkdoos');
+  const dir = path.join(os.tmpdir(), 'kinox');
   try { for (const f of fs.readdirSync(dir)) { const p = path.join(dir, f); if (Date.now() - fs.statSync(p).mtimeMs > 12 * 3600e3) fs.unlinkSync(p); } } catch {}
 }
 
+// ---------- Ingebouwde mpv: mpv tekent in een venster dat precies over KinoX ligt (--wid) ----------
+// Het hostvenster is eigendom van het hoofdvenster: het beweegt, schaalt, minimaliseert en gaat volledig scherm mee,
+// zodat mpv voelt als de speler van de app zelf. Toetsen gaan via mpv's IPC-pijp naar mpv; Esc/Backspace = terug.
+let embedRun = null;
+function embedLua() {
+  const lua = path.join(os.tmpdir(), 'kinox', 'kd-embed.lua'); fs.mkdirSync(path.dirname(lua), { recursive: true });
+  fs.writeFileSync(lua, [
+    'local function back() mp.command("quit") end',
+    'mp.add_forced_key_binding("ESC", "kd-esc", function() if mp.get_property_bool("fullscreen") then mp.set_property_bool("fullscreen", false) else back() end end)',
+    'mp.add_forced_key_binding("BS", "kd-back", back)',
+    'mp.add_forced_key_binding("MBTN_BACK", "kd-mback", back)',
+    'mp.add_forced_key_binding("MBTN_LEFT_DBL", "kd-dbl", function() mp.commandv("cycle", "fullscreen") end)',
+    'local shown = false',
+    'mp.register_event("file-loaded", function()',
+    '  if shown then return end; shown = true',
+    '  mp.osd_message("Esc of Backspace = terug naar KinoX   ·   F = volledig scherm", 4)',
+    'end)', ''].join('\n'));
+  return lua;
+}
+function killRun(r) { if (!r) return; r.killed = true; try { r.proc && r.proc.kill(); } catch {} }
+function closeEmbed() {
+  const r = embedRun; if (!r) return; embedRun = null;
+  try { r.sock && r.sock.destroy(); } catch {}
+  r.unhook();
+  try { r.put && r.put('quit'); } catch {}
+  try { setTimeout(() => { try { r.host.kill(); } catch {} }, 300); } catch {}
+  try { if (!r.parent.isDestroyed()) { r.parent.focus(); r.parent.webContents.focus(); } } catch {}
+}
+// "Ingebouwd": mpv draait als gewoon (los) venster, maar randloos en precies over het KinoX-venster. Zo ziet het
+// beeld en de bediening (voortgangsbalk, spoelen, pauzeren) er hetzelfde uit als in losse mpv, en blijft de
+// hardwareversnelling van mpv en van KinoX aan. Sluit mpv, dan is KinoX weer zichtbaar.
+async function startEmbed(parent, token) {
+  if (embedRun) { killRun(embedRun); closeEmbed(); }
+  const b = screen.dipToScreenRect(parent, parent.getContentBounds());   // Electron werkt in DIP, mpv in echte pixels
+  const onClose = () => { killRun(run); closeEmbed(); };
+  parent.on('closed', onClose);
+  const unhook = () => { parent.removeListener('closed', onClose); };
+  const run = embedRun = { parent, host: null, put: null, unhook, proc: null, sock: null, connect() {} };
+  run.geometry = ['--no-border', '--force-window-position', '--geometry=' + Math.max(1, b.width) + 'x' + Math.max(1, b.height) + '+' + Math.max(0, b.x) + '+' + Math.max(0, b.y),
+    ...(parent.isFullScreen() ? ['--fs'] : [])];
+  return run;
+}
+app.on('before-quit', () => { killRun(embedRun); });
+
+const subPathOf = token => path.join(os.tmpdir(), 'kinox', 'sub-' + String(token).replace(/[^\w-]/g, '') + '.srt');
+ipcMain.handle('kd:subReady', (_e, o) => {
+  try {
+    if (!o || !o.token || !o.text) return false;
+    const f = subPathOf(o.token), tmp = f + '.part';
+    fs.writeFileSync(f + '.lang', String(o.lang || 'nl'), 'utf8');
+    fs.writeFileSync(tmp, String(o.text), 'utf8'); fs.renameSync(tmp, f);   // pas zichtbaar als hij compleet is
+    return true;
+  } catch { return false; }
+});
 ipcMain.handle('kd:detectPlayers', () => detectPlayers());
 ipcMain.handle('kd:browsePlayer', async () => {
   const r = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow() || undefined,
@@ -86,9 +151,15 @@ ipcMain.handle('kd:browsePlayer', async () => {
  * Start de speler. Bij meerdere afleveringen wordt een afspeellijst (.m3u) geopend, beginnend bij de
  * gekozen aflevering; VLC, mpv, MPC-HC en PotPlayer spelen die vanzelf achter elkaar af.
  */
-ipcMain.handle('kd:openPlayer', async (_e, o) => {
-  const exe = o && o.path;
-  if (!exe || !fs.existsSync(exe)) return { ok: false, msg: 'Speler niet gevonden: ' + exe };
+ipcMain.handle('kd:openPlayer', async (evt, o) => {
+  let exe = o && o.path;
+  if (!exe || !fs.existsSync(exe)) {
+    // Bewaard pad klopt niet meer (bijv. de portable .exe pakt mpv bij elke start in een andere tijdelijke map uit,
+    // of de speler is verwijderd): val terug op de meegeleverde/gevonden mpv in plaats van te stoppen.
+    const alt = detectPlayers()[0];
+    if (!alt) return { ok: false, msg: 'Speler niet gevonden: ' + exe };
+    exe = alt.path;
+  }
   const list = Array.isArray(o.playlist) && o.playlist.length ? o.playlist : [{ url: o.url, title: o.title }];
   const multi = list.length > 1;
   const target = multi ? writePlaylist(list) : o.url;
@@ -100,41 +171,177 @@ ipcMain.handle('kd:openPlayer', async (_e, o) => {
   const base = path.basename(exe).toLowerCase();
   if (!multi && /^mpv/.test(base) && o.title) argv.unshift('--force-media-title=' + o.title);
   // Ondertitel van OpenSubtitles: mpv kan een URL aan; VLC heeft een bestand nodig
-  if (o.subUrl && !multi) {
+  // Ondertitel uit een zip (SubDL/SubSource): KinoX geeft de tekst mee; wij zetten hem als bestand klaar
+  let subFile = '';
+  if (o.subLater && /^mpv/.test(base) && o.token) {
+    // de app zoekt de ondertitel nog; hij komt als bestand op dit pad (zie kd:subReady) en het Lua-script voegt hem toe als nodig
+    try { subFile = subPathOf(o.token); fs.mkdirSync(path.dirname(subFile), { recursive: true }); try { fs.unlinkSync(subFile); } catch {} o.subUrl = subFile; } catch { subFile = ''; }
+  } else if (o.subText) {
+    try { subFile = path.join(os.tmpdir(), 'kinox', 'sub-' + Date.now() + '.srt'); fs.mkdirSync(path.dirname(subFile), { recursive: true }); fs.writeFileSync(subFile, String(o.subText), 'utf8'); o.subUrl = subFile; } catch { subFile = ''; }
+  }
+  if (o.subUrl) {
     if (/^mpv/.test(base)) {
-      // OpenSubtitles als terugval: een klein Lua-script kijkt 9 s na het starten of er een Nederlands spoor is en voegt anders de OpenSubtitles-ondertitel toe
+      // OpenSubtitles als terugval: een klein Lua-script kijkt 30 s na het starten of er een Nederlands spoor is en voegt anders de OpenSubtitles-ondertitel toe
       // (--sub-file zou altijd voorrang krijgen op ingebouwde sporen)
       try {
-        const lua = path.join(os.tmpdir(), 'kijkdoos', 'kd-sub.lua'); fs.mkdirSync(path.dirname(lua), { recursive: true });
+        const lua = path.join(os.tmpdir(), 'kinox', 'kd-sub.lua'); fs.mkdirSync(path.dirname(lua), { recursive: true });
         fs.writeFileSync(lua, [
-          'local url = os.getenv("KD_SUB_URL")', 'local lang = os.getenv("KD_SUB_LANG") or "nl"',
-          'local function dutch(t)', '  local s = ((t.lang or "") .. " " .. (t.title or "")):lower()',
-          '  return s:find("^nl") or s:find("nld") or s:find("dut") or s:find("nederland") or s:find("flemish") or s:find("vlaams")', 'end',
-          'if url and url ~= "" then', '  mp.register_event("file-loaded", function()',
-          '    mp.add_timeout(9, function()',
-          '      local any = false', '      for _, t in ipairs(mp.get_property_native("track-list") or {}) do',
-          '        if t.type == "sub" then any = true; if dutch(t) then return end end', '      end',
-          '      if any and lang ~= "nl" then return end',
-          '      mp.commandv("sub-add", url, "select", "OpenSubtitles", lang)', '    end)', '  end)', 'end', ''].join('\n'));
-        argv.unshift('--script=' + lua); subEnv = { KD_SUB_URL: o.subUrl, KD_SUB_LANG: o.subLang || 'nl' };
+          'local url = os.getenv("KD_SUB_URL")',
+          'local lang = os.getenv("KD_SUB_LANG") or "nl"',
+          'local function ready(p)',
+          '  if p:find("^https?://") then return true end',
+          '  local f = io.open(p, "rb"); if not f then return false end',
+          '  local n = f:seek("end"); f:close(); return n and n > 0',
+          'end',
+          'local function lang_of()',
+          '  local f = io.open(url .. ".lang", "rb"); if not f then return lang end',
+          '  local l = f:read("*l"); f:close(); return (l and l ~= "") and l or lang',
+          'end',
+          'local function dutch(t)',
+          '  local s = ((t.lang or "") .. " " .. (t.title or "")):lower()',
+          '  return s:find("^nl") or s:find("nld") or s:find("dut") or s:find("nederland") or s:find("flemish") or s:find("vlaams")',
+          'end',
+          'if url and url ~= "" then',
+          '  mp.register_event("file-loaded", function()',
+          '    if (mp.get_property_number("playlist-pos") or 0) > 0 then return end',
+          '    mp.add_timeout(3, function()',
+          '      local any = false',
+          '      for _, t in ipairs(mp.get_property_native("track-list") or {}) do',
+          '        if t.type == "sub" then any = true; if dutch(t) then return end end',
+          '      end',
+          '      local function go()',
+          '        local l = lang_of()',
+          '        if any and l ~= "nl" then return end',
+          '        mp.commandv("sub-add", url, "select", "OpenSubtitles", l)',
+          '      end',
+          '      if ready(url) then go(); return end',
+          '      local tries = 0',
+          '      local tm; tm = mp.add_periodic_timer(1, function()',
+          '        tries = tries + 1',
+          '        if ready(url) then tm:kill(); go() elseif tries > 90 then tm:kill() end',
+          '      end)',
+          '    end)',
+          '  end)',
+          'end', ''
+        ].join('\n'));
+        argv.unshift('--scripts-append=' + lua); subEnv = { KD_SUB_URL: o.subUrl, KD_SUB_LANG: o.subLang || 'nl' };
       } catch {}
     }
     else if (/^vlc/.test(base)) {
       try {
-        const r = await fetch(o.subUrl); if (r.ok) { const f = path.join(os.tmpdir(), 'kijkdoos', 'sub-' + Date.now() + '.srt'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); argv.unshift('--sub-file=' + f); }
+        if (subFile) argv.unshift('--sub-file=' + subFile); else { const r = await fetch(o.subUrl); if (r.ok) { const f = path.join(os.tmpdir(), 'kinox', 'sub-' + Date.now() + '.srt'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); argv.unshift('--sub-file=' + f); } }
       } catch {}
     }
   }
-  // Hervatten + ondertitels: mpv bewaart zelf je positie; VLC vragen we dat ook te doen. NL-ondertitel (ook ingebouwde sporen), anders EN.
-  if (/^mpv/.test(base)) argv.unshift('--slang=nl,nld,dut,nl-NL,nl-BE,en,eng', '--hls-bitrate=max', '--cache=yes', '--demuxer-max-bytes=256MiB', '--demuxer-readahead-secs=60', ...(o.live ? [] : ['--save-position-on-quit']));
-  else if (/^vlc/.test(base)) argv.unshift('--sub-language=nl,en', ...(o.live ? [] : ['--qt-continue=2']));
-  return new Promise(resolve => {
+  // Voortgang: een Lua-script schrijft per bestand positie/duur/uitgekeken weg; na afloop geven we dat door aan de app (gezien-vinkjes, verder kijken)
+  let trackFile = null;
+  if (/^mpv/.test(base) && !o.live && o.token) {
     try {
-      const p = spawn(exe, argv, { detached: true, stdio: 'ignore', env: { ...process.env, ...subEnv } });
-      p.on('error', e => resolve({ ok: false, msg: e.message }));
-      p.on('spawn', () => { p.unref(); resolve({ ok: true }); });
-    } catch (e) { resolve({ ok: false, msg: e.message }); }
-  });
+      const dir = path.join(os.tmpdir(), 'kinox'); fs.mkdirSync(dir, { recursive: true });
+      const lua = path.join(dir, 'kd-track.lua'); trackFile = path.join(dir, 'track-' + o.token + '.tsv');
+      fs.writeFileSync(lua, String.raw`local file = os.getenv("KD_TRACK_FILE")
+if file and file ~= "" then
+  local rec, order, last = {}, {}, nil
+  local function snap()
+    local p = mp.get_property("path"); if not p then return end
+    local pos, dur = mp.get_property_number("time-pos"), mp.get_property_number("duration")
+    if not pos then return end
+    if not rec[p] then rec[p] = { done = false }; table.insert(order, p) end
+    rec[p].pos = pos; rec[p].dur = dur or 0; last = p
+  end
+  local function flush()
+    local f = io.open(file, "w"); if not f then return end
+    for _, p in ipairs(order) do local r = rec[p]; f:write(p, "	", string.format("%.0f", r.pos or 0), "	", string.format("%.0f", r.dur or 0), "	", r.done and "1" or "0", "\n") end
+    f:close()
+  end
+  mp.add_periodic_timer(5, function() snap(); flush() end)
+  mp.register_event("end-file", function(ev)
+    snap()
+    if ev and ev.reason == "eof" and last and rec[last] then rec[last].done = true end
+    flush()
+  end)
+  mp.register_event("shutdown", function() snap(); flush() end)
+end
+`);
+      argv.unshift('--scripts-append=' + lua); subEnv = { ...subEnv, KD_TRACK_FILE: trackFile };
+    } catch { trackFile = null; }
+  }
+  // Hervatten + ondertitels: mpv bewaart zelf je positie; VLC vragen we dat ook te doen. NL-ondertitel (ook ingebouwde sporen), anders EN.
+  const isMpv = /^mpv/.test(base);
+  const parent = BrowserWindow.fromWebContents(evt.sender);
+  // Ingebouwd afspelen: mpv in het KinoX-venster (niet voor mpv.net, dat --wid niet zo ondersteunt)
+  const canEmbed = o.embed === true && /^mpv(\.exe|\.com)?$/.test(base) && !!parent && process.platform === 'win32';
+  const logFile = path.join(os.tmpdir(), 'kinox', 'mpv.log');
+  let defaults = [];
+  if (isMpv) {
+    try { fs.mkdirSync(path.dirname(logFile), { recursive: true }); fs.writeFileSync(logFile, ''); } catch {}
+    defaults = ['--log-file=' + logFile, '--slang=nl,nld,dut,nl-NL,nl-BE,en,eng', '--tls-verify=no', '--hls-bitrate=max', '--cache=yes', '--demuxer-max-bytes=256MiB', '--demuxer-readahead-secs=60', '--hwdec=auto-safe', ...(o.live ? [] : ['--save-position-on-quit'])];
+    // "Van begin af": mpv hervat anders zelf vanaf de bewaarde positie (watch_later)
+    if (o.fromStart && !o.live) defaults.push('--resume-playback=no', '--start=0');
+  } else if (/^vlc/.test(base)) defaults = ['--sub-language=nl,en', ...(o.live ? [] : [o.fromStart ? '--qt-continue=0' : '--qt-continue=2']), ...(o.fromStart && !o.live ? ['--start-time=0'] : [])];
+  const notice = msg => { try { if (parent && !parent.isDestroyed()) parent.webContents.send('kd:notice', msg); } catch {} };
+  const lastLogLine = () => {
+    try {
+      const lines = fs.readFileSync(logFile, 'utf8').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      // Echte oorzaak = de [e]/[f]-regels van ffmpeg/stream/file/demuxer (de laatste regel zegt alleen "loading failed").
+      // URL's (met inloggegevens) laten we nooit zien.
+      const clean = t => t.replace(/https?:\/\/\S+/gi, '<url>').replace(/\s+/g, ' ').trim();
+      const errs = [];
+      for (const l of lines) {
+        const m = /^\[\s*[\d.]+\]\[(e|f)\]\[([\w-]+)\]\s*(.*)$/.exec(l);
+        if (!m || /^(cplayer|ytdl_hook|stats|osc|console|select)$/.test(m[2])) continue;
+        const t = m[2] + ': ' + clean(m[3]); if (t && !errs.includes(t)) errs.push(t);
+      }
+      if (errs.length) return errs.slice(-2).join(' · ').slice(0, 220);
+      const bad = [...lines].reverse().find(l => /\b(fatal|error|failed|cannot|can't|unable)\b/i.test(l));
+      return clean(String(bad || lines[lines.length - 1] || '').replace(/^\[[^\]]*\]\s*/, '')).slice(0, 180);
+    } catch { return ''; }
+  };
+  const readTracks = () => {
+    let tracks = [];
+    try {
+      tracks = fs.readFileSync(trackFile, 'utf8').split('\n').filter(Boolean).map(l => { const [u, pos, dur, done] = l.split('\t'); return { url: u, pos: +pos, dur: +dur, done: done === '1' }; });
+      fs.unlinkSync(trackFile);
+    } catch {}
+    return tracks;
+  };
+  const launch = async useEmbed => {
+    let run = null, args = argv;
+    if (useEmbed) {
+      try {
+        run = await startEmbed(parent, o.token || ('e' + Date.now()));
+        args = [...run.geometry, '--force-window=yes', '--keep-open=no', '--idle=no', '--scripts-append=' + embedLua(), ...argv];
+      } catch { closeEmbed(); run = null; args = argv; }
+    }
+    args = [...defaults, ...args];
+    return new Promise(resolve => {
+    const t0 = Date.now();
+    let settled = false;
+    const settle = r => { if (!settled) { settled = true; resolve(r); } };
+    try {
+      const p = spawn(exe, args, { detached: !run, stdio: 'ignore', env: { ...process.env, ...subEnv } });
+      p.on('error', e => { if (run) closeEmbed(); settle({ ok: false, msg: e.message }); });
+      p.on('spawn', () => { if (run) { run.proc = p; run.connect(); } else p.unref(); settle({ ok: true, embedded: !!run, path: exe }); });
+      p.on('exit', code => {
+        const early = Date.now() - t0 < 10000, intended = !!(run && run.killed);
+        if (run && embedRun === run) closeEmbed();
+        if (isMpv && early && !intended && code !== 0) {
+          // 0 = gewoon gesloten; 2/3/4 = stream niet te openen / signaal: dat verandert een los venster niet.
+          if (run && ![2, 3, 4].includes(code)) {
+            notice('Ingebouwde mpv startte niet (' + (lastLogLine() || 'code ' + code) + ') — opnieuw in een los mpv-venster');
+            launch(false); return;                    // één keer terugvallen; de voortgang wordt na afloop van die tweede run doorgegeven
+          }
+          notice('mpv stopte direct' + (lastLogLine() ? ': ' + lastLogLine() : ' (code ' + code + ')'));
+        }
+        if (trackFile) {
+          const tracks = readTracks();
+          for (const w of BrowserWindow.getAllWindows()) { try { w.webContents.send('kd:playerexit', { token: o.token, tracks }); } catch {} }
+        }
+      });
+    } catch (e) { if (run) closeEmbed(); settle({ ok: false, msg: e.message }); }
+    });
+  };
+  return launch(canEmbed);
 });
 
 // ---------- Downloads (offline kijken) ----------
