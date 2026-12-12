@@ -34,7 +34,7 @@ OPRUIMEN (na de scan)
   Enter om uit te voeren. Alles is omkeerbaar: start opnieuw en kies H (herstellen).
 
 APPS OP DE TV ZETTEN
-  Dubbelklik 'Start TV-Apps.bat' en kies Kijkdoos, Klankstroom of allebei: de nieuwste versie wordt
+  Dubbelklik 'Start TV-Apps.bat' en kies KinoX (voorheen Kijkdoos), Klankstroom of allebei: de nieuwste versie wordt
   van GitHub gehaald en op de tv gezet (al geïnstalleerd = bijwerken, instellingen blijven).
   Met E kies je een eigen APK-bestand. Je kunt APK-bestanden ook op 'Start TV-Apps.bat' slepen.
 

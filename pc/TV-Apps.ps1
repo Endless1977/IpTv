@@ -1,5 +1,5 @@
 ﻿# TV-Apps — Endless
-# Zet apps vanaf je pc op je Android-tv: Kijkdoos en Klankstroom (altijd de nieuwste van GitHub)
+# Zet apps vanaf je pc op je Android-tv: KinoX (voorheen Kijkdoos) en Klankstroom (altijd de nieuwste van GitHub)
 # of een eigen APK. Je kunt ook APK-bestanden op 'Start TV-Apps.bat' slepen.
 # Een app die al geïnstalleerd is wordt bijgewerkt; je instellingen blijven bewaard.
 param([string[]]$Files)
@@ -124,7 +124,7 @@ Say "Verbonden!`n" Green
 function Sh([string]$cmd) { & $adb -s $serial shell $cmd 2>&1 }
 
 $catalog = @(
-    [pscustomobject]@{ Name = 'Kijkdoos';    Pkg = 'nl.regtur.kijkdoos';     Url = 'https://github.com/Endless1977/IpTv/releases/download/latest/Kijkdoos.apk' }
+    [pscustomobject]@{ Name = 'KinoX';       Pkg = 'nl.regtur.kinox';        Url = 'https://github.com/Endless1977/IpTv/releases/download/latest/KinoX.apk'; Old = 'nl.regtur.kijkdoos'; OldName = 'Kijkdoos' }
     [pscustomobject]@{ Name = 'Klankstroom'; Pkg = 'nl.endless.klankstroom'; Url = 'https://github.com/Endless1977/MusicPlayer/releases/latest/download/Klankstroom.apk' }
 )
 $dl = Join-Path $env:TEMP 'TV-Apps'
@@ -191,6 +191,16 @@ while ($true) {
         if ($dlg.ShowDialog() -eq 'OK') { foreach ($f in $dlg.FileNames) { Install-Apk $f ([IO.Path]::GetFileNameWithoutExtension($f)) '' } }
         continue
     }
-    foreach ($a in $todo) { $f = Get-Apk $a; if ($f) { Install-Apk $f $a.Name $a.Pkg } }
+    foreach ($a in $todo) {
+        $f = Get-Apk $a
+        if (-not $f) { continue }
+        Install-Apk $f $a.Name $a.Pkg
+        # oude versie onder een andere naam (bijv. Kijkdoos -> KinoX) opruimen
+        if ($a.Old -and ($pk -contains $a.Old)) {
+            if ((Read-Host "  De oude $($a.OldName) staat ook nog op de tv. Verwijderen? (j/n)") -match '^[jJyY]') {
+                & $adb -s $serial uninstall $a.Old 2>&1 | Out-Null; Say "  ✓ Oude $($a.OldName) verwijderd" Green
+            }
+        }
+    }
 }
 Say "`nTot de volgende keer!" Gray
